@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 資安：禁止一切對外連線，資料只在本機瀏覽器記憶體中處理 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>多源資料清理與檢核工具（離線版）</title>
+<style>
+:root{--pri:#1f4e79;--pri2:#2e75b6;--bg:#f4f6f9;--card:#fff;--bd:#d9dee5;--err:#c0392b;--warn:#b9770e;--ok:#1e8449;--mut:#5d6d7e}
+*{box-sizing:border-box}body{margin:0;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;background:var(--bg);color:#1c2833;font-size:15px}
+header{background:var(--pri);color:#fff;padding:12px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+header h1{font-size:18px;margin:0}.badge{background:#27ae60;color:#fff;border-radius:12px;padding:3px 10px;font-size:12px}
+nav{display:flex;gap:4px;overflow-x:auto;background:#fff;border-bottom:1px solid var(--bd);padding:0 8px;position:sticky;top:0;z-index:5}
+nav button{border:0;background:none;padding:12px 14px;cursor:pointer;font-size:15px;color:var(--mut);border-bottom:3px solid transparent;white-space:nowrap;font-family:inherit}
+nav button.on{color:var(--pri);border-color:var(--pri2);font-weight:bold}nav button:disabled{opacity:.4;cursor:not-allowed}
+main{max-width:1280px;margin:0 auto;padding:16px}section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:16px;margin-bottom:14px}
+.card h2{font-size:17px;margin:0 0 10px;color:var(--pri)}.card h3{font-size:15px;margin:12px 0 6px}
+.hint{color:var(--mut);font-size:13px;line-height:1.6}
+.drop{border:2px dashed var(--pri2);border-radius:8px;padding:28px;text-align:center;background:#f8fbff;cursor:pointer;transition:.15s}
+.drop.over{background:#e3f0fc}.drop b{color:var(--pri)}
+.btn{background:var(--pri2);color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer;font-size:14px;font-family:inherit}
+.btn:hover{filter:brightness(1.1)}.btn.sec{background:#fff;color:var(--pri2);border:1px solid var(--pri2)}.btn.red{background:var(--err)}.btn:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+label.f{display:flex;flex-direction:column;font-size:13px;gap:4px;color:var(--mut)}
+select,input,textarea{font-family:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--bd);border-radius:5px;background:#fff;color:#1c2833}
+textarea{width:100%;min-height:150px;font-family:Consolas,"Microsoft JhengHei",monospace;font-size:13px}
+.tw{overflow:auto;max-height:65vh;border:1px solid var(--bd);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid #eaecef;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#eef3f8;position:sticky;top:0;z-index:1;white-space:nowrap}tr:hover td{background:#fafcff}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi div{background:#fff;border:1px solid var(--bd);border-radius:8px;padding:12px;text-align:center}
+.kpi b{display:block;font-size:26px;color:var(--pri)}.kpi span{font-size:13px;color:var(--mut)}
+.tag{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;margin:1px;white-space:nowrap}
+.t-err{background:#fdecea;color:var(--err)}.t-rev{background:#fef5e7;color:var(--warn)}.t-ok{background:#e9f7ef;color:var(--ok)}
+.msg{padding:10px 12px;border-radius:6px;margin:8px 0;font-size:14px}.msg.e{background:#fdecea;color:var(--err)}.msg.i{background:#eaf2fb;color:var(--pri)}.msg.s{background:#e9f7ef;color:var(--ok)}
+.src{border:1px solid var(--bd);border-radius:6px;padding:10px;margin:8px 0}
+.bar{height:10px;background:#eaecef;border-radius:5px;overflow:hidden;min-width:80px}.bar i{display:block;height:100%;background:var(--warn)}
+.pager{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+td input,td select{font-size:12px;padding:3px 5px;width:100%;min-width:90px}
+@media(max-width:640px){main{padding:8px}.card{padding:12px}header h1{font-size:16px}}
+</style>
+</head>
+<body>
+<header><h1>多源資料清理與檢核工具</h1><span class="badge" title="已透過 Content-Security-Policy 封鎖所有對外連線">🔒 離線執行・資料不上傳</span></header>
+<nav id="nav">
+  <button data-t="s1" class="on">① 匯入資料</button><button data-t="s2">② 欄位對應</button><button data-t="s3">③ 主檔與門檻</button>
+  <button data-t="s4">④ 檢核結果</button><button data-t="s5">⑤ 人工覆核</button><button data-t="s6">⑥ 匯出</button>
+</nav>
+<main>
+<!-- ① 匯入 -->
+<section id="s1" class="on">
+  <div class="card"><h2>匯入多來源資料</h2>
+    <div id="drop" class="drop" tabindex="0"><b>拖放檔案到這裡，或點選選擇檔案</b><br><span class="hint">支援 .xlsx、.csv（UTF-8 或 Big5），可一次選多個檔案；每個檔案（工作表）視為一個資料來源</span></div>
+    <input type="file" id="file" multiple accept=".xlsx,.csv,.txt" hidden>
+    <div id="m1"></div><div id="srcList"></div>
+    <div class="row" style="margin-top:10px"><button class="btn sec" id="demo">載入示範資料（虛構）</button><button class="btn" id="go2" disabled>下一步：欄位對應 →</button></div>
+  </div>
+  <div class="card"><h2>使用說明</h2><div class="hint">
+    1. 本工具是單一 HTML 檔，以瀏覽器（Edge／Chrome）直接開啟即可，不需安裝、不需網路。<br>
+    2. 檔案只在本機瀏覽器記憶體中處理；頁面已設定禁止任何對外連線。關閉分頁後資料即消失（只有主檔與門檻設定會存在本機瀏覽器）。<br>
+    3. 流程：匯入 → 對應欄位 → 設定分類規則、業者主檔、單位換算 → 執行檢核 → 人工覆核 → 匯出 Excel（含覆核紀錄及各檢核項目統計）。<br>
+    4. 舊版 .xls 請先在 Excel 中另存為 .xlsx。</div></div>
+</section>
+
+<!-- ② 欄位對應 -->
+<section id="s2"><div class="card"><h2>欄位對應</h2>
+  <div class="hint">各來源的欄位名稱可能不同，請將原始欄位對應到標準欄位（系統已依欄名自動預選，請確認）。不需要的欄位選「（無）」。</div>
+  <div id="mapArea"></div>
+  <div class="row"><button class="btn" id="go3">下一步：主檔與門檻 →</button></div>
+</div></section>
+
+<!-- ③ 主檔 -->
+<section id="s3">
+  <div class="card"><h2>分類對應規則</h2>
+    <div class="hint">每行一筆：<code>類別,關鍵字1|關鍵字2</code>。品項名稱包含關鍵字即歸入該類；同時符合多類者會列入覆核。可直接從 Excel 複製兩欄貼上（Tab 分隔也可）。以 # 開頭為註解。<br><b>請依計畫正式的分類定義填寫，本工具不預設分類。</b></div>
+    <textarea id="mRules"></textarea>
+    <div class="row"><button class="btn sec" id="load6">載入「六類一次用產品」分類模板</button><button class="btn sec" id="dlTpl">下載填報欄位模板（.xlsx）</button><button class="btn sec" id="cpPrompt">產生 Copilot 分類建議提示詞（僅含未對應品項名稱）</button></div>
+    <div id="promptBox" style="display:none"><div class="msg i">提示詞已產生並嘗試複製到剪貼簿。內容<b>只有品項名稱與類別清單</b>，不含業者、統編、數量。貼到 Copilot 前，請先確認品項名稱本身不屬於機密資料，並符合公司 AI 使用政策。Copilot 的建議請人工確認後，再貼回上方規則。</div><textarea id="promptTxt" readonly></textarea></div>
+  </div>
+  <div class="card"><h2>業者主檔</h2>
+    <div class="hint">每行一筆：<code>統一編號,標準名稱,別名1|別名2</code>（統編可留空）。比對順序：統編完全相符 → 名稱（去除公司字尾、全半形）完全相符 → 模糊比對。</div>
+    <textarea id="mVendors"></textarea></div>
+  <div class="card"><h2>單位換算</h2>
+    <div class="hint">每行一筆：<code>原單位,標準單位,倍率</code>。例如 <code>公噸,kg,1000</code> 表示 1 公噸 = 1000 kg。未列出的單位會列入覆核。</div>
+    <textarea id="mUnits"></textarea></div>
+  <div class="card"><h2>檢核門檻</h2>
+    <div class="grid">
+      <label class="f">業者模糊比對：自動接受（≥）<input type="number" id="thA" step="0.05" min="0" max="1"></label>
+      <label class="f">業者模糊比對：列入覆核（≥）<input type="number" id="thR" step="0.05" min="0" max="1"></label>
+      <label class="f">跨來源數量差異容許（比例）<input type="number" id="thX" step="0.01" min="0"></label>
+      <label class="f">離群值：修正Z分數門檻<input type="number" id="thZ" step="0.5" min="1"></label>
+      <label class="f">離群值：同組最少筆數<input type="number" id="thN" step="1" min="3"></label>
+      <label class="f">年度變動門檻（比例）<input type="number" id="thY" step="0.1" min="0"></label>
+    </div>
+    <div class="hint" style="margin-top:8px">預設值為一般起始設定，非計畫規定；請依試行結果調整並記錄。離群值採修正Z分數法（Iglewicz &amp; Hoaglin, 1993；建議門檻 3.5），以同分類、同標準單位、同年度為一組計算。</div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="run">執行清理與檢核</button><button class="btn sec" id="resetM">清除本機儲存的主檔</button></div>
+    <div id="m3"></div>
+  </div>
+</section>
+
+<!-- ④ 結果 -->
+<section id="s4">
+  <div class="card"><h2>檢核結果總覽</h2><div class="kpi" id="kpi"></div></div>
+  <div class="card"><h2>各檢核項目統計（工具適用範圍與人工覆核需求評估）</h2>
+    <div class="hint">「錯誤」為資料本身無法使用、須退回或修正；「覆核」為工具無法確定、需人工判斷。比例以總筆數為分母，一筆資料可能同時觸發多項。</div>
+    <div class="tw" style="max-height:none"><table id="flagTbl"></table></div></div>
+  <div class="card"><h2>各來源統計</h2><div class="tw" style="max-height:none"><table id="srcTbl"></table></div></div>
+</section>
+
+<!-- ⑤ 覆核 -->
+<section id="s5"><div class="card"><h2>人工覆核清單</h2>
+  <div class="row">
+    <label class="f">狀態<select id="fStatus"><option value="">（全部需處理）</option><option>錯誤待處理</option><option>待覆核</option><option value="ALL">全部資料（含自動通過）</option></select></label>
+    <label class="f">檢核項目<select id="fFlag"><option value="">（全部）</option></select></label>
+    <label class="f">覆核進度<select id="fDone"><option value="">（全部）</option><option value="0">未覆核</option><option value="1">已覆核</option></select></label>
+    <label class="f">搜尋<input id="fQ" placeholder="業者／品項關鍵字"></label>
+  </div>
+  <div class="hint" style="margin:6px 0">覆核決定：確認無誤＝保留原判斷；已修正＝以「修正業者／修正分類」欄為準；排除＝不納入統計。覆核紀錄會一併匯出。</div>
+  <div class="tw"><table id="revTbl"></table></div>
+  <div class="pager" id="pager"></div>
+</div></section>
+
+<!-- ⑥ 匯出 -->
+<section id="s6"><div class="card"><h2>匯出結果</h2>
+  <div class="hint">匯出單一 Excel 檔，工作表包含：清理後資料、覆核清單、檢核統計、來源統計、分類規則、業者主檔、單位換算、門檻設定。</div>
+  <div class="row" style="margin-top:10px"><button class="btn" id="exp">下載 Excel（.xlsx）</button></div><div id="m6"></div>
+</div></section>
+</main>
+
+<script>
+/* ===== 核心邏輯（純函式，可於瀏覽器與 Node 測試） ===== */
+const Core = (() => {
+  // ---------- 文字正規化 ----------
+  function toHalf(s) {
+    return String(s ?? '').replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\u3000/g, ' ');
+  }
+  function normText(s) { return toHalf(s).replace(/\s+/g, ' ').trim(); }
+  const VENDOR_SUFFIX = ['股份有限公司', '有限公司', '(股)公司', '(股)', '公司', '企業社', '商行', '工作室', '分公司'];
+  function normVendor(s) {
+    let t = normText(s).toLowerCase().replace(/台/g, '臺');
+    for (const suf of VENDOR_SUFFIX) t = t.split(suf.replace(/台/g, '臺')).join('');
+    return t.replace(/[\s\-_.,，。、()（）\[\]【】「」'"&＆]/g, '');
+  }
+  function normItem(s) { return normText(s).toLowerCase().replace(/台/g, '臺').replace(/\s+/g, ''); }
+  function normUnit(s) { return normText(s).toLowerCase().replace(/\s+/g, ''); }
+
+  // ---------- 相似度（Dice 二元組） ----------
+  function bigrams(s) { const a = []; for (let i = 0; i < s.length - 1; i++) a.push(s.slice(i, i + 2)); return a.length ? a : (s ? [s] : []); }
+  function dice(a, b) {
+    if (!a || !b) return 0; if (a === b) return 1;
+    const A = bigrams(a), B = bigrams(b), m = new Map();
+    for (const x of A) m.set(x, (m.get(x) || 0) + 1);
+    let hit = 0; for (const x of B) { const c = m.get(x); if (c) { hit++; m.set(x, c - 1); } }
+    return (2 * hit) / (A.length + B.length);
+  }
+
+  // ---------- 數值、期間 ----------
+  function parseNumber(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : NaN;
+    const t = toHalf(v).replace(/[,\s]/g, '');
+    if (t === '' || t === '-') return NaN;
+    return /^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(t) ? Number(t) : NaN;
+  }
+  function excelSerialToYM(n) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1 }; }
+  function fixYear(y) { y = Number(y); if (y > 0 && y <= 200) return y + 1911; return y; }
+  function parsePeriod(v) {
+    const bad = { ok: false, label: '' };
+    if (v === null || v === undefined || v === '') return bad;
+    if (typeof v === 'number') {
+      if (v > 20000 && v < 80000) { const { y, m } = excelSerialToYM(v); return mk(y, m, null); }
+      if (Number.isInteger(v) && (v <= 200 || (v >= 1900 && v <= 2100))) return mk(fixYear(v), null, null);
+      return bad;
+    }
+    const t = toHalf(v).replace(/\s+/g, '').replace(/^民國/, '');
+    let r;
+    if ((r = t.match(/^(\d{2,4})(?:年|\/|-|\.)?(?:第)?([1-4])(?:季|q)$/i)) || (r = t.match(/^(\d{2,4})q([1-4])$/i))) return mk(fixYear(r[1]), null, Number(r[2]));
+    if ((r = t.match(/^(\d{2,4})(?:年|\/|-|\.)(\d{1,2})(?:月)?(?:(?:\/|-|\.)\d{1,2}日?)?$/))) return mk(fixYear(r[1]), Number(r[2]), null);
+    if ((r = t.match(/^(\d{4})(\d{2})$/))) return mk(Number(r[1]), Number(r[2]), null);
+    if ((r = t.match(/^(\d{2,4})(?:年|年度)?$/))) return mk(fixYear(r[1]), null, null);
+    return bad;
+    function mk(y, m, q) {
+      if (!(y >= 1900 && y <= 2100)) return bad;
+      if (m !== null && !(m >= 1 && m <= 12)) return bad;
+      const label = m ? `${y}-${String(m).padStart(2, '0')}` : q ? `${y}-Q${q}` : `${y}`;
+      return { ok: true, year: y, month: m, quarter: q || (m ? Math.ceil(m / 3) : null), label };
+    }
+  }
+
+  // ---------- 主檔解析（每行一筆，逗號或 Tab 分隔） ----------
+  function splitLine(l) { return l.includes('\t') ? l.split('\t') : l.split(','); }
+  function parseRules(text) { // 類別,關鍵字1|關鍵字2
+    return text.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => {
+      const [cat, kw = ''] = splitLine(l); return { category: normText(cat), keywords: kw.split('|').map(normItem).filter(Boolean) };
+    }).filter(r => r.category && r.keywords.length);
+  }
+  function parseVendors(text) { // 統編,標準名稱,別名1|別名2
+    return text.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => {
+      const [id = '', name = '', al = ''] = splitLine(l);
+      const v = { id: toHalf(id).replace(/\D/g, ''), name: normText(name), aliases: al.split('|').map(normText).filter(Boolean) };
+      v.keys = [v.name, ...v.aliases].map(normVendor).filter(Boolean); return v;
+    }).filter(v => v.name);
+  }
+  function parseUnits(text) { // 原單位,標準單位,倍率
+    const m = new Map();
+    text.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#')).forEach(l => {
+      const [u, std, f] = splitLine(l); const fac = parseNumber(f);
+      if (u && std && isFinite(fac)) m.set(normUnit(u), { std: normText(std), factor: fac });
+    });
+    return m;
+  }
+
+  // ---------- 業者勾稽 ----------
+  function matchVendor(taxId, name, vendors, th) {
+    const id = toHalf(taxId).replace(/\D/g, '');
+    if (id) { const v = vendors.find(x => x.id && x.id === id); if (v) return { vendor: v, score: 1, method: '統編' }; }
+    const k = normVendor(name);
+    if (!k) return { vendor: null, score: 0, method: '無名稱' };
+    const ex = vendors.find(v => v.keys.includes(k));
+    if (ex) return { vendor: ex, score: 1, method: '名稱' };
+    let best = null, bs = 0;
+    for (const v of vendors) for (const key of v.keys) { const s = dice(k, key); if (s > bs) { bs = s; best = v; } }
+    if (best && bs >= th.vendorAuto) return { vendor: best, score: bs, method: '模糊(自動)' };
+    if (best && bs >= th.vendorReview) return { vendor: best, score: bs, method: '模糊(待覆核)' };
+    return { vendor: null, score: bs, method: '未對應', suggest: best };
+  }
+
+  // ---------- 分類對應 ----------
+  function matchCategory(item, rules) {
+    const k = normItem(item); if (!k) return { cats: [], kw: [] };
+    const cats = new Set(), kw = [];
+    for (const r of rules) for (const w of r.keywords) if (k.includes(w)) { cats.add(r.category); kw.push(w); }
+    return { cats: [...cats], kw };
+  }
+
+  // ---------- 統計：修正 Z 分數（Iglewicz & Hoaglin, 1993） ----------
+  function median(a) { const s = [...a].sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN; }
+
+  const FLAG = {
+    MISS: { t: '必填欄位缺漏', sev: '錯誤' },
+    PERIOD: { t: '期間無法辨識', sev: '錯誤' },
+    QTY: { t: '數量非數值', sev: '錯誤' },
+    QTY_NEG: { t: '數量為負值', sev: '錯誤' },
+    QTY_ZERO: { t: '數量為零', sev: '覆核' },
+    UNIT: { t: '單位未定義', sev: '覆核' },
+    TAXID: { t: '統編格式非8碼', sev: '覆核' },
+    V_FUZZY: { t: '業者名稱模糊比對', sev: '覆核' },
+    V_NONE: { t: '業者未對應主檔', sev: '覆核' },
+    C_NONE: { t: '品項未對應分類', sev: '覆核' },
+    C_MULTI: { t: '品項對應多個分類', sev: '覆核' },
+    C_DIFF: { t: '原始分類與規則不符', sev: '覆核' },
+    DUP: { t: '同來源重複資料', sev: '覆核' },
+    XSRC: { t: '跨來源數量不一致', sev: '覆核' },
+    OUTLIER: { t: '數量離群值', sev: '覆核' },
+    YOY: { t: '年度變動超過門檻', sev: '覆核' },
+  };
+
+  // ---------- 主流程 ----------
+  // rows: [{__src, __row, ...原始欄位}], map: 標準欄位→原始欄名
+  function process(rows, map, master, th) {
+    const recs = rows.map(r => {
+      const g = f => map[f] ? r[map[f]] : '';
+      const rec = { src: r.__src, row: r.__row, flags: [], raw: r };
+      rec.taxIdRaw = normText(g('taxId'));
+      rec.vendorRaw = normText(g('vendor'));
+      rec.itemRaw = normText(g('item'));
+      rec.catRaw = normText(g('category'));
+      rec.unitRaw = normText(g('unit'));
+      rec.periodRaw = g('period');
+      rec.qtyRaw = g('qty');
+      const add = (code, note = '') => rec.flags.push({ code, note });
+
+      // 缺漏
+      const miss = [['vendor', '業者名稱'], ['item', '品項'], ['period', '期間'], ['qty', '數量']]
+        .filter(([f]) => map[f] && normText(g(f)) === '').map(x => x[1]);
+      if (map.vendor && map.taxId && normText(g('vendor')) === '' && rec.taxIdRaw) miss.splice(miss.indexOf('業者名稱'), 1);
+      if (miss.length) add('MISS', miss.join('、'));
+
+      // 期間
+      const p = parsePeriod(typeof rec.periodRaw === 'string' ? rec.periodRaw.trim() : rec.periodRaw);
+      rec.period = p.ok ? p.label : ''; rec.year = p.ok ? p.year : null;
+      if (!p.ok && normText(rec.periodRaw) !== '') add('PERIOD', String(rec.periodRaw));
+
+      // 數量與單位
+      const q = parseNumber(rec.qtyRaw);
+      rec.qtyStd = null; rec.unitStd = '';
+      if (normText(rec.qtyRaw) !== '' && isNaN(q)) add('QTY', String(rec.qtyRaw));
+      else if (!isNaN(q)) {
+        if (q < 0) add('QTY_NEG'); else if (q === 0) add('QTY_ZERO');
+        if (map.unit) {
+          const u = master.units.get(normUnit(rec.unitRaw));
+          if (u) { rec.qtyStd = q * u.factor; rec.unitStd = u.std; }
+          else { add('UNIT', rec.unitRaw || '(空白)'); rec.qtyStd = q; rec.unitStd = rec.unitRaw; }
+        } else { rec.qtyStd = q; }
+      }
+
+      // 統編
+      if (rec.taxIdRaw && !/^\d{8}$/.test(toHalf(rec.taxIdRaw).replace(/\s/g, ''))) add('TAXID', rec.taxIdRaw);
+
+      // 業者
+      if (rec.vendorRaw || rec.taxIdRaw) {
+        const m = matchVendor(rec.taxIdRaw, rec.vendorRaw, master.vendors, th);
+        rec.vendorStd = m.vendor ? m.vendor.name : ''; rec.vendorId = m.vendor ? m.vendor.id : '';
+        rec.vendorScore = Math.round(m.score * 100) / 100; rec.vendorMethod = m.method;
+        if (m.method === '模糊(待覆核)') add('V_FUZZY', `${rec.vendorRaw} → ${m.vendor.name}（${rec.vendorScore}）`);
+        if (!m.vendor) add('V_NONE', m.suggest ? `最接近：${m.suggest.name}（${rec.vendorScore}）` : '');
+      } else { rec.vendorStd = ''; rec.vendorMethod = ''; rec.vendorScore = 0; }
+      rec.vendorKey = rec.vendorStd || normVendor(rec.vendorRaw) || rec.taxIdRaw;
+
+      // 分類
+      if (rec.itemRaw) {
+        const c = matchCategory(rec.itemRaw, master.rules);
+        if (c.cats.length === 1) rec.catStd = c.cats[0];
+        else if (c.cats.length > 1) { rec.catStd = ''; add('C_MULTI', c.cats.join(' / ')); }
+        else { rec.catStd = ''; add('C_NONE'); }
+        if (rec.catRaw && rec.catStd && !(normItem(rec.catStd).includes(normItem(rec.catRaw)) || normItem(rec.catRaw).includes(normItem(rec.catStd)))) add('C_DIFF', `原始：${rec.catRaw}；規則：${rec.catStd}`);
+      } else rec.catStd = '';
+      rec.itemKey = normItem(rec.itemRaw);
+      return rec;
+    });
+
+    // 重複／跨來源（同業者+品項+期間）
+    const groups = new Map();
+    recs.forEach(r => { if (!r.vendorKey || !r.itemKey || !r.period) return; const k = `${r.vendorKey}|${r.itemKey}|${r.period}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const bySrc = new Map(); g.forEach(r => { if (!bySrc.has(r.src)) bySrc.set(r.src, []); bySrc.get(r.src).push(r); });
+      for (const [s, arr] of bySrc) if (arr.length > 1) arr.forEach(r => r.flags.push({ code: 'DUP', note: `${s} 第 ${arr.map(x => x.row).join('、')} 列` }));
+      if (bySrc.size > 1) {
+        const tot = [...bySrc.entries()].map(([s, arr]) => [s, arr.reduce((a, r) => a + (r.qtyStd ?? 0), 0)]);
+        const vals = tot.map(t => t[1]), mx = Math.max(...vals), mn = Math.min(...vals);
+        if (mx > 0 && (mx - mn) / mx > th.xsrcTol) g.forEach(r => r.flags.push({ code: 'XSRC', note: tot.map(([s, v]) => `${s}=${+v.toFixed(4)}`).join('；') }));
+      }
+    }
+
+    // 離群值：同分類、同標準單位、同年度內（修正Z分數）
+    const og = new Map();
+    recs.forEach(r => { if (r.qtyStd > 0 && r.catStd && r.year) { const k = `${r.catStd}|${r.unitStd}|${r.year}`; if (!og.has(k)) og.set(k, []); og.get(k).push(r); } });
+    for (const g of og.values()) {
+      if (g.length < th.outlierMinN) continue;
+      const xs = g.map(r => r.qtyStd), med = median(xs), mad = median(xs.map(x => Math.abs(x - med)));
+      if (!(mad > 0)) continue;
+      g.forEach(r => { const z = 0.6745 * (r.qtyStd - med) / mad; if (Math.abs(z) > th.outlierZ) r.flags.push({ code: 'OUTLIER', note: `修正Z=${z.toFixed(1)}（中位數 ${+med.toFixed(2)}）` }); });
+    }
+
+    // 年度變動：同業者+分類，年度合計與前一年比較
+    const yg = new Map();
+    recs.forEach(r => { if (r.qtyStd !== null && r.vendorKey && r.catStd && r.year) { const k = `${r.vendorKey}|${r.catStd}|${r.unitStd}`; if (!yg.has(k)) yg.set(k, new Map()); const m = yg.get(k); m.set(r.year, (m.get(r.year) || 0) + r.qtyStd); } });
+    for (const [k, m] of yg) for (const [y, v] of m) {
+      const pv = m.get(y - 1); if (pv === undefined || pv <= 0) continue;
+      const ch = (v - pv) / pv;
+      if (Math.abs(ch) > th.yoy) recs.forEach(r => { if (r.year === y && `${r.vendorKey}|${r.catStd}|${r.unitStd}` === k) r.flags.push({ code: 'YOY', note: `${y - 1}→${y}：${(ch * 100).toFixed(0)}%` }); });
+    }
+
+    recs.forEach((r, i) => {
+      r.id = i;
+      r.status = r.flags.some(f => FLAG[f.code].sev === '錯誤') ? '錯誤待處理' : r.flags.length ? '待覆核' : '自動通過';
+    });
+    return recs;
+  }
+
+  function summarize(recs) {
+    const n = recs.length, by = {};
+    for (const c in FLAG) by[c] = 0;
+    recs.forEach(r => new Set(r.flags.map(f => f.code)).forEach(c => by[c]++));
+    const auto = recs.filter(r => r.status === '自動通過').length;
+    const err = recs.filter(r => r.status === '錯誤待處理').length;
+    return { n, auto, err, review: n - auto - err, by };
+  }
+
+  // ---------- CSV ----------
+  function parseCSV(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const rows = []; let row = [], f = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(f); f = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+      else f += c;
+    }
+    if (f !== '' || row.length) { row.push(f); rows.push(row); }
+    return rows;
+  }
+
+  // ---------- XLSX 讀取（ZIP + 內建解壓縮） ----------
+  function xmlDecode(s) { return s.replace(/&(#x[0-9a-f]+|#\d+|lt|gt|amp|quot|apos);/gi, (m, e) => ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" })[e.toLowerCase()] ?? (e[1] === 'x' || e[1] === 'X' ? String.fromCodePoint(parseInt(e.slice(2), 16)) : String.fromCodePoint(parseInt(e.slice(1), 10)))); }
+  async function inflateRaw(u8) {
+    const ds = new DecompressionStream('deflate-raw');
+    const out = new Response(new Blob([u8]).stream().pipeThrough(ds));
+    return new Uint8Array(await out.arrayBuffer());
+  }
+  async function unzip(buf) {
+    const u8 = new Uint8Array(buf), dv = new DataView(buf instanceof ArrayBuffer ? buf : u8.buffer, u8.byteOffset, u8.byteLength);
+    let e = -1; for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error('不是有效的 xlsx（找不到 ZIP 結構）');
+    const cnt = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+    const files = {}, td = new TextDecoder();
+    for (let k = 0; k < cnt; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('ZIP 目錄損壞');
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+      const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+      const name = td.decode(u8.subarray(p + 46, p + 46 + nl));
+      const ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+      files[name] = { method, data: u8.subarray(ds, ds + csize) };
+      p += 46 + nl + xl + cl;
+    }
+    return { async text(n) { const f = files[n]; if (!f) return null; const d = f.method === 0 ? f.data : f.method === 8 ? await inflateRaw(f.data) : null; if (!d) throw new Error('不支援的壓縮方式'); return td.decode(d); }, has: n => !!files[n] };
+  }
+  function colIdx(ref) { const m = ref.match(/^[A-Z]+/); let n = 0; for (const ch of m[0]) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; }
+  async function readXlsx(buf) {
+    const z = await unzip(buf);
+    const wb = await z.text('xl/workbook.xml'); if (!wb) throw new Error('找不到 workbook.xml（檔案可能為舊版 .xls，請另存為 .xlsx）');
+    const rels = (await z.text('xl/_rels/workbook.xml.rels')) || '';
+    const rmap = {}; for (const m of rels.matchAll(/<Relationship\b[^>]*>/g)) { const id = m[0].match(/Id="([^"]+)"/), tg = m[0].match(/Target="([^"]+)"/); if (id && tg) rmap[id[1]] = tg[1]; }
+    const ss = []; const sst = await z.text('xl/sharedStrings.xml');
+    if (sst) for (const m of sst.matchAll(/<si>([\s\S]*?)<\/si>/g)) ss.push(xmlDecode([...m[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map(x => x[1]).join('')));
+    const sheets = [];
+    for (const m of wb.matchAll(/<sheet\b[^>]*>/g)) {
+      const nm = xmlDecode((m[0].match(/name="([^"]*)"/) || [])[1] || ''), rid = (m[0].match(/r:id="([^"]+)"/) || m[0].match(/\bid="([^"]+)"/) || [])[1];
+      let tg = rmap[rid] || ''; tg = tg.startsWith('/') ? tg.slice(1) : 'xl/' + tg.replace(/^\.\//, '');
+      const xml = await z.text(tg); if (!xml) continue;
+      const rows = [];
+      for (const rm of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+        const rn = Number((rm[1].match(/\br="(\d+)"/) || [])[1] || rows.length + 1) - 1; const arr = [];
+        for (const cm of (rm[2] || '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+          const ra = cm[1].match(/\br="([A-Z]+\d+)"/), t = (cm[1].match(/\bt="([^"]+)"/) || [])[1], body = cm[2] || '';
+          const ci = ra ? colIdx(ra[1]) : arr.length; let v = '';
+          const vm = body.match(/<v>([\s\S]*?)<\/v>/);
+          if (t === 's') v = vm ? ss[Number(vm[1])] ?? '' : '';
+          else if (t === 'inlineStr') v = xmlDecode([...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map(x => x[1]).join(''));
+          else if (t === 'str' || t === 'e') v = vm ? xmlDecode(vm[1]) : '';
+          else if (t === 'b') v = vm ? (vm[1] === '1' ? 'TRUE' : 'FALSE') : '';
+          else v = vm ? Number(vm[1]) : '';
+          arr[ci] = v;
+        }
+        for (let i = 0; i < arr.length; i++) if (arr[i] === undefined) arr[i] = '';
+        rows[rn] = arr;
+      }
+      for (let i = 0; i < rows.length; i++) if (!rows[i]) rows[i] = [];
+      sheets.push({ name: nm, rows });
+    }
+    return sheets;
+  }
+
+  // ---------- XLSX 寫出（不壓縮 ZIP） ----------
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zipStore(entries) { // [{name, data:Uint8Array}]
+    const te = new TextEncoder(), parts = [], cen = []; let off = 0;
+    for (const e of entries) {
+      const nb = te.encode(e.name), crc = crc32(e.data), L = new DataView(new ArrayBuffer(30));
+      L.setUint32(0, 0x04034b50, true); L.setUint16(4, 20, true); L.setUint16(6, 0x0800, true); L.setUint32(14, crc, true); L.setUint32(18, e.data.length, true); L.setUint32(22, e.data.length, true); L.setUint16(26, nb.length, true);
+      parts.push(new Uint8Array(L.buffer), nb, e.data);
+      const C = new DataView(new ArrayBuffer(46));
+      C.setUint32(0, 0x02014b50, true); C.setUint16(4, 20, true); C.setUint16(6, 20, true); C.setUint16(8, 0x0800, true); C.setUint32(16, crc, true); C.setUint32(20, e.data.length, true); C.setUint32(24, e.data.length, true); C.setUint16(28, nb.length, true); C.setUint32(42, off, true);
+      cen.push(new Uint8Array(C.buffer), nb);
+      off += 30 + nb.length + e.data.length;
+    }
+    const csz = cen.reduce((a, b) => a + b.length, 0), E = new DataView(new ArrayBuffer(22));
+    E.setUint32(0, 0x06054b50, true); E.setUint16(8, entries.length, true); E.setUint16(10, entries.length, true); E.setUint32(12, csz, true); E.setUint32(16, off, true);
+    const all = [...parts, ...cen, new Uint8Array(E.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0)); let p = 0;
+    for (const a of all) { out.set(a, p); p += a.length; }
+    return out;
+  }
+  function xesc(s) { return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function colName(i) { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function writeXlsx(sheets) { // [{name, rows:[[...]]}]
+    const te = new TextEncoder(), ent = [], used = new Set();
+    const names = sheets.map((s, i) => { let n = String(s.name).replace(/[\[\]:*?\/\\]/g, '_').slice(0, 31) || `Sheet${i + 1}`; while (used.has(n)) n = (n.slice(0, 28) + '_' + i); used.add(n); return n; });
+    ent.push({ name: '[Content_Types].xml', data: te.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`) });
+    ent.push({ name: '_rels/.rels', data: te.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`) });
+    ent.push({ name: 'xl/workbook.xml', data: te.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names.map((n, i) => `<sheet name="${xesc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`) });
+    ent.push({ name: 'xl/_rels/workbook.xml.rels', data: te.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`) });
+    ent.push({ name: 'xl/styles.xml', data: te.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Microsoft JhengHei"/></font><font><b/><sz val="11"/><name val="Microsoft JhengHei"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`) });
+    sheets.forEach((s, i) => {
+      const body = s.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => { if (v === null || v === undefined || v === '') return ''; const ref = colName(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : ''; return (typeof v === 'number' && isFinite(v)) ? `<c r="${ref}"${st}><v>${v}</v></c>` : `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${xesc(v)}</t></is></c>`; }).join('')}</row>`).join('');
+      ent.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: te.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>${body}</sheetData></worksheet>`) });
+    });
+    return zipStore(ent);
+  }
+
+  return { toHalf, normText, normVendor, normItem, dice, parseNumber, parsePeriod, parseRules, parseVendors, parseUnits, matchVendor, matchCategory, process, summarize, parseCSV, readXlsx, writeXlsx, FLAG, median };
+})();
+
+
+</script>
+<script>
+(() => {
+const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const FIELDS = [['taxId', '統一編號', ['統一編號', '統編', '營利事業', 'taxid', 'ban']], ['vendor', '業者名稱', ['業者', '公司', '廠商', '名稱', 'vendor', 'company']], ['item', '品項名稱', ['品項', '品名', '產品', '項目', 'item', 'product']], ['category', '原始分類（選填）', ['分類', '類別', 'category']], ['period', '期間／年度', ['年度', '期間', '年月', '月份', '日期', '年', 'period', 'year', 'date']], ['qty', '數量', ['數量', '使用量', '重量', '量', 'qty', 'quantity', 'amount']], ['unit', '單位', ['單位', 'unit']], ['srcName', '資料來源（選填，有則覆蓋來源名稱）', ['資料來源', '來源', 'source']]];
+const LS = 'dqtool.master.v1';
+const DEF = { rules: '# 格式：類別,關鍵字1|關鍵字2\n# 請依計畫正式的分類定義填寫\n', vendors: '# 格式：統一編號,標準名稱,別名1|別名2\n', units: '# 格式：原單位,標準單位,倍率\n公斤,kg,1\nkg,kg,1\n千克,kg,1\n公克,kg,0.001\ng,kg,0.001\n公噸,kg,1000\n噸,kg,1000\nt,kg,1000\n個,個,1\n支,個,1\n只,個,1\n千個,個,1000\n萬個,個,10000\n', th: { A: 0.9, R: 0.6, X: 0.05, Z: 3.5, N: 5, Y: 0.5 } };
+const S = { sources: [], recs: [], rev: {}, page: 0, master: null, th: null, nmap: {} };
+
+// ---------- 分頁 ----------
+function tab(id) { document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === id)); document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === id)); window.scrollTo(0, 0); }
+$('#nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) { if (b.dataset.t === 's2') buildMap(); tab(b.dataset.t); } });
+const msg = (el, t, k = 'i') => { $(el).innerHTML = t ? `<div class="msg ${k}">${t}</div>` : ''; };
+
+// ---------- 主檔儲存 ----------
+function loadMaster() {
+  let m; try { m = JSON.parse(localStorage.getItem(LS) || 'null'); } catch { m = null; }
+  m = m || DEF; $('#mRules').value = m.rules; $('#mVendors').value = m.vendors; $('#mUnits').value = m.units;
+  const t = { ...DEF.th, ...(m.th || {}) }; $('#thA').value = t.A; $('#thR').value = t.R; $('#thX').value = t.X; $('#thZ').value = t.Z; $('#thN').value = t.N; $('#thY').value = t.Y;
+}
+function curTh() { return { A: +$('#thA').value, R: +$('#thR').value, X: +$('#thX').value, Z: +$('#thZ').value, N: +$('#thN').value, Y: +$('#thY').value }; }
+function saveMaster() { try { localStorage.setItem(LS, JSON.stringify({ rules: $('#mRules').value, vendors: $('#mVendors').value, units: $('#mUnits').value, th: curTh() })); } catch { } }
+['#mRules', '#mVendors', '#mUnits', '#thA', '#thR', '#thX', '#thZ', '#thN', '#thY'].forEach(s => $(s).addEventListener('change', saveMaster));
+$('#resetM').onclick = () => { if (confirm('確定清除本機儲存的主檔與門檻，恢復預設？')) { localStorage.removeItem(LS); loadMaster(); msg('#m3', '已恢復預設。', 's'); } };
+
+// ---------- 匯入 ----------
+const drop = $('#drop'), fi = $('#file');
+drop.onclick = () => fi.click(); drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') fi.click(); };
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+fi.onchange = () => { addFiles(fi.files); fi.value = ''; };
+async function addFiles(list) {
+  const errs = [];
+  for (const f of list) {
+    try {
+      const buf = await f.arrayBuffer(), ext = f.name.split('.').pop().toLowerCase();
+      if (ext === 'xlsx') { const sh = await Core.readXlsx(buf); sh.filter(s => s.rows.some(r => r.some(v => v !== ''))).forEach(s => addSource(`${f.name}｜${s.name}`, s.rows)); }
+      else if (ext === 'csv' || ext === 'txt') {
+        let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('big5').decode(buf); }
+        addSource(f.name, Core.parseCSV(text));
+      } else errs.push(`${f.name}：不支援的格式（請用 .xlsx 或 .csv）`);
+    } catch (e) { errs.push(`${f.name}：${e.message}`); }
+  }
+  msg('#m1', errs.join('<br>'), 'e'); renderSources();
+}
+function addSource(name, rows) {
+  const hr = Math.max(0, rows.findIndex(r => r.filter(v => String(v).trim() !== '').length >= 2));
+  let nm = name, k = 2; while (S.sources.some(s => s.name === nm)) nm = `${name} (${k++})`;
+  S.sources.push({ name: nm, rows, hr, map: null });
+}
+function headers(s) { const h = (s.rows[s.hr] || []).map((v, i) => String(v).trim() || `欄${i + 1}`); const seen = {}; return h.map(x => seen[x] ? `${x}_${++seen[x]}` : (seen[x] = 1, x)); }
+function renderSources() {
+  $('#srcList').innerHTML = S.sources.map((s, i) => `<div class="src"><div class="row"><label class="f" style="flex:1;min-width:200px">來源名稱<input data-i="${i}" class="sn" value="${esc(s.name)}"></label><label class="f">標題列在第幾列<input type="number" min="1" data-i="${i}" class="hr" value="${s.hr + 1}" style="width:90px"></label><span class="hint">資料 ${Math.max(0, s.rows.length - s.hr - 1)} 列</span><button class="btn red" data-del="${i}">移除</button></div><div class="hint">欄位：${headers(s).map(esc).join('、')}</div></div>`).join('');
+  $('#go2').disabled = !S.sources.length;
+  document.querySelectorAll('.sn').forEach(x => x.onchange = () => { const v = x.value.trim(); if (v) S.sources[x.dataset.i].name = v; });
+  document.querySelectorAll('.hr').forEach(x => x.onchange = () => { S.sources[x.dataset.i].hr = Math.max(0, (+x.value || 1) - 1); S.sources[x.dataset.i].map = null; renderSources(); });
+  document.querySelectorAll('[data-del]').forEach(x => x.onclick = () => { S.sources.splice(+x.dataset.del, 1); renderSources(); });
+}
+$('#go2').onclick = () => { buildMap(); tab('s2'); };
+
+// ---------- 欄位對應 ----------
+function guess(h) {
+  const m = {}, used = new Set();
+  for (const [f, , kws] of FIELDS) { const i = h.findIndex((x, j) => !used.has(j) && kws.some(k => x.toLowerCase().includes(k.toLowerCase()))); if (i >= 0) { m[f] = h[i]; used.add(i); } }
+  return m;
+}
+function buildMap() {
+  if (!S.sources.length) { $('#mapArea').innerHTML = '<div class="msg e">尚未匯入資料。</div>'; return; }
+  $('#mapArea').innerHTML = S.sources.map((s, i) => { const h = headers(s); s.map = s.map || guess(h);
+    return `<div class="src"><b>${esc(s.name)}</b><div class="grid" style="margin-top:8px">${FIELDS.map(([f, lb]) => `<label class="f">${lb}<select data-i="${i}" data-f="${f}" class="mp"><option value="">（無）</option>${h.map(x => `<option ${s.map[f] === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`).join('')}</div></div>`; }).join('');
+  document.querySelectorAll('.mp').forEach(x => x.onchange = () => { S.sources[x.dataset.i].map[x.dataset.f] = x.value; });
+}
+$('#go3').onclick = () => tab('s3');
+
+// ---------- 執行 ----------
+$('#run').onclick = () => {
+  if (!S.sources.length) return msg('#m3', '尚未匯入資料。', 'e');
+  saveMaster();
+  const th = curTh(); if (!(th.R <= th.A)) return msg('#m3', '「列入覆核」門檻不可大於「自動接受」門檻。', 'e');
+  const master = { rules: Core.parseRules($('#mRules').value), vendors: Core.parseVendors($('#mVendors').value), units: Core.parseUnits($('#mUnits').value) };
+  const rows = [], anyMap = {};
+  for (const s of S.sources) {
+    if (!s.map) s.map = guess(headers(s));
+    const h = headers(s);
+    FIELDS.forEach(([f]) => { if (s.map[f]) anyMap[f] = f; });
+    s.rows.slice(s.hr + 1).forEach((r, k) => {
+      if (!r.some(v => String(v).trim() !== '')) return;
+      const o = { __src: s.name, __row: s.hr + k + 2 };
+      { const j = h.indexOf(s.map.srcName); if (s.map.srcName && j >= 0 && String(r[j] ?? '').trim()) o.__src = String(r[j]).trim(); }
+      FIELDS.forEach(([f]) => { const j = h.indexOf(s.map[f]); o[f] = s.map[f] && j >= 0 ? (r[j] ?? '') : ''; });
+      h.forEach((x, j) => o['原始:' + x] = r[j] ?? '');
+      rows.push(o);
+    });
+  }
+  if (!anyMap.item || !anyMap.qty) return msg('#m3', '至少需對應「品項名稱」與「數量」欄位。', 'e');
+  S.master = master; S.th = th;
+  S.recs = Core.process(rows, anyMap, master, { vendorAuto: th.A, vendorReview: th.R, xsrcTol: th.X, outlierZ: th.Z, outlierMinN: th.N, yoy: th.Y });
+  S.rev = {}; S.page = 0;
+  const warn = []; if (!master.rules.length) warn.push('分類規則為空，所有品項都會列入「未對應分類」。'); if (!master.vendors.length) warn.push('業者主檔為空，所有業者都會列入「未對應主檔」。');
+  msg('#m3', `完成：共 ${S.recs.length} 筆。${warn.join('')}`, warn.length ? 'i' : 's');
+  renderResult(); renderFlagFilter(); renderRev(); tab('s4');
+};
+
+// ---------- 結果 ----------
+const pct = (a, n) => n ? (a / n * 100).toFixed(1) + '%' : '-';
+function renderResult() {
+  const sm = Core.summarize(S.recs), n = sm.n;
+  $('#kpi').innerHTML = `<div><b>${n}</b><span>總筆數</span></div><div><b style="color:var(--ok)">${pct(sm.auto, n)}</b><span>自動通過（${sm.auto} 筆）</span></div><div><b style="color:var(--warn)">${pct(sm.review, n)}</b><span>需人工覆核（${sm.review} 筆）</span></div><div><b style="color:var(--err)">${pct(sm.err, n)}</b><span>錯誤待處理（${sm.err} 筆）</span></div>`;
+  $('#flagTbl').innerHTML = `<tr><th>檢核項目</th><th>性質</th><th>筆數</th><th>比例</th><th style="width:30%"></th></tr>` + Object.entries(Core.FLAG).map(([c, f]) => `<tr><td>${f.t}</td><td><span class="tag ${f.sev === '錯誤' ? 't-err' : 't-rev'}">${f.sev}</span></td><td>${sm.by[c]}</td><td>${pct(sm.by[c], n)}</td><td><div class="bar"><i style="width:${n ? sm.by[c] / n * 100 : 0}%"></i></div></td></tr>`).join('');
+  $('#srcTbl').innerHTML = `<tr><th>來源</th><th>筆數</th><th>自動通過</th><th>需覆核</th><th>錯誤</th></tr>` + srcStats().map(r => `<tr>${r.map(esc).map(x => `<td>${x}</td>`).join('')}</tr>`).join('');
+}
+function srcStats() { const m = new Map(); S.recs.forEach(r => { if (!m.has(r.src)) m.set(r.src, [0, 0, 0, 0]); const a = m.get(r.src); a[0]++; a[r.status === '自動通過' ? 1 : r.status === '待覆核' ? 2 : 3]++; }); return [...m].map(([s, a]) => [s, a[0], `${a[1]}（${pct(a[1], a[0])}）`, `${a[2]}（${pct(a[2], a[0])}）`, `${a[3]}（${pct(a[3], a[0])}）`]); }
+
+// ---------- 覆核 ----------
+function renderFlagFilter() { $('#fFlag').innerHTML = '<option value="">（全部）</option>' + Object.entries(Core.FLAG).map(([c, f]) => `<option value="${c}">${f.t}</option>`).join(''); }
+['#fStatus', '#fFlag', '#fDone'].forEach(s => $(s).onchange = () => { S.page = 0; renderRev(); }); $('#fQ').oninput = () => { S.page = 0; renderRev(); };
+function filtered() {
+  const st = $('#fStatus').value, fl = $('#fFlag').value, dn = $('#fDone').value, q = $('#fQ').value.trim().toLowerCase();
+  return S.recs.filter(r => (st === 'ALL' || (st ? r.status === st : r.status !== '自動通過')) && (!fl || r.flags.some(f => f.code === fl)) && (dn === '' || (dn === '1') === !!(S.rev[r.id] && S.rev[r.id].d)) && (!q || [r.vendorRaw, r.vendorStd, r.itemRaw].join(' ').toLowerCase().includes(q)));
+}
+const PS = 100;
+function renderRev() {
+  const list = filtered(), pages = Math.max(1, Math.ceil(list.length / PS)); S.page = Math.min(S.page, pages - 1);
+  const cats = [...new Set(S.master ? S.master.rules.map(r => r.category) : [])];
+  const rows = list.slice(S.page * PS, S.page * PS + PS).map(r => { const v = S.rev[r.id] || {};
+    return `<tr><td>${esc(r.src)}<br><span class="hint">第 ${r.row} 列</span></td><td>${esc(r.vendorRaw)}${r.vendorStd && r.vendorStd !== r.vendorRaw ? `<br><span class="hint">→ ${esc(r.vendorStd)}（${esc(r.vendorMethod)}）</span>` : ''}</td><td>${esc(r.itemRaw)}<br><span class="hint">→ ${esc(r.catStd || '未分類')}</span></td><td>${esc(r.period)}</td><td>${r.qtyStd ?? esc(r.qtyRaw)} ${esc(r.unitStd)}</td>
+    <td>${r.flags.map(f => `<span class="tag ${Core.FLAG[f.code].sev === '錯誤' ? 't-err' : 't-rev'}" title="${esc(f.note)}">${Core.FLAG[f.code].t}</span>${f.note ? `<div class="hint">${esc(f.note)}</div>` : ''}`).join('') || '<span class="tag t-ok">自動通過</span>'}</td>
+    <td><select data-id="${r.id}" data-k="d"><option value="">未覆核</option>${['確認無誤', '已修正', '排除'].map(o => `<option ${v.d === o ? 'selected' : ''}>${o}</option>`).join('')}</select></td>
+    <td><input data-id="${r.id}" data-k="v" value="${esc(v.v || '')}" placeholder="修正業者"></td>
+    <td><input data-id="${r.id}" data-k="c" list="catList" value="${esc(v.c || '')}" placeholder="修正分類"></td>
+    <td><input data-id="${r.id}" data-k="n" value="${esc(v.n || '')}" placeholder="備註"></td></tr>`; }).join('');
+  $('#revTbl').innerHTML = `<tr><th>來源</th><th>業者</th><th>品項→分類</th><th>期間</th><th>數量</th><th>檢核結果</th><th>覆核決定</th><th>修正業者</th><th>修正分類</th><th>備註</th></tr>${rows || '<tr><td colspan="10" class="hint">沒有符合條件的資料。</td></tr>'}`;
+  let dl = $('#catList'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'catList'; document.body.appendChild(dl); } dl.innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
+  $('#revTbl').querySelectorAll('[data-id]').forEach(x => x.onchange = () => { const id = x.dataset.id; S.rev[id] = S.rev[id] || {}; S.rev[id][x.dataset.k] = x.value.trim(); });
+  const done = S.recs.filter(r => r.status !== '自動通過' && S.rev[r.id] && S.rev[r.id].d).length, need = S.recs.filter(r => r.status !== '自動通過').length;
+  $('#pager').innerHTML = `<button class="btn sec" ${S.page ? '' : 'disabled'} id="pv">‹ 上一頁</button><span>第 ${S.page + 1} / ${pages} 頁（符合 ${list.length} 筆）</span><button class="btn sec" ${S.page < pages - 1 ? '' : 'disabled'} id="nx">下一頁 ›</button><span class="hint">覆核進度：${done} / ${need}</span>`;
+  const pv = $('#pv'), nx = $('#nx'); if (pv) pv.onclick = () => { S.page--; renderRev(); }; if (nx) nx.onclick = () => { S.page++; renderRev(); };
+}
+
+// ---------- Copilot 提示詞 ----------
+$('#cpPrompt').onclick = async () => {
+  if (!S.recs.length) return alert('請先在下方執行一次清理與檢核，才能找出未對應的品項。');
+  const items = [...new Set(S.recs.filter(r => r.flags.some(f => f.code === 'C_NONE' || f.code === 'C_MULTI')).map(r => r.itemRaw).filter(Boolean))];
+  if (!items.length) return alert('目前沒有未對應或多重對應的品項。');
+  const cats = Core.parseRules($('#mRules').value);
+  const lim = items.slice(0, 300);
+  const t = `請依下列「類別定義」判斷每個品項名稱應歸入哪一類。\n規則：\n1. 只能從下列類別中選擇，不可自創類別。\n2. 若品項名稱資訊不足以判斷，請標示「無法判斷」並簡述原因，不要推測。\n3. 輸出格式為表格，欄位：品項名稱｜建議類別｜判斷依據（品項名稱中的哪個字詞）｜信心（高/中/低）。\n4. 最後另列一段，以「類別,關鍵字」格式（每行一筆）彙整可新增的關鍵字規則；只列信心為「高」者。\n\n【類別定義】\n${cats.length ? cats.map(c => `- ${c.category}（現有關鍵字：${c.keywords.join('、')}）`).join('\n') : '（尚未設定，請先填寫分類規則）'}\n\n【待判斷品項名稱】（共 ${items.length} 項${items.length > 300 ? '，本次列前 300 項' : ''}）\n${lim.map((x, i) => `${i + 1}. ${x}`).join('\n')}`;
+  $('#promptTxt').value = t; $('#promptBox').style.display = 'block';
+  try { await navigator.clipboard.writeText(t); } catch { $('#promptTxt').select(); }
+};
+
+// ---------- 匯出 ----------
+$('#exp').onclick = () => {
+  if (!S.recs.length) return msg('#m6', '尚未執行檢核。', 'e');
+  const rv = r => S.rev[r.id] || {};
+  const fin = r => { const v = rv(r); return [v.d === '已修正' && v.v ? v.v : r.vendorStd, v.d === '已修正' && v.c ? v.c : r.catStd]; };
+  const main = [['來源', '原始列號', '原始統編', '原始業者名稱', '標準業者名稱', '主檔統編', '業者比對方式', '比對分數', '品項名稱', '原始分類', '規則分類', '期間', '年度', '原始數量', '原始單位', '標準數量', '標準單位', '檢核狀態', '檢核項目', '覆核決定', '最終業者', '最終分類', '納入統計', '覆核備註']];
+  S.recs.forEach(r => { const v = rv(r), [fv, fc] = fin(r), ok = v.d === '排除' ? '否' : (r.status === '自動通過' || v.d) ? '是' : '待覆核';
+    main.push([r.src, r.row, r.taxIdRaw, r.vendorRaw, r.vendorStd, r.vendorId, r.vendorMethod, r.vendorScore, r.itemRaw, r.catRaw, r.catStd, r.period, r.year ?? '', typeof r.qtyRaw === 'number' ? r.qtyRaw : String(r.qtyRaw ?? ''), r.unitRaw, r.qtyStd ?? '', r.unitStd, r.status, r.flags.map(f => Core.FLAG[f.code].t + (f.note ? `（${f.note}）` : '')).join('；'), v.d || '', fv, fc, ok, v.n || '']); });
+  const rev = [['來源', '原始列號', '業者名稱', '品項名稱', '檢核狀態', '檢核項目', '說明', '覆核決定', '修正業者', '修正分類', '備註']];
+  S.recs.filter(r => r.status !== '自動通過').forEach(r => r.flags.forEach(f => { const v = rv(r); rev.push([r.src, r.row, r.vendorRaw, r.itemRaw, r.status, Core.FLAG[f.code].t, f.note, v.d || '未覆核', v.v || '', v.c || '', v.n || '']); }));
+  const sm = Core.summarize(S.recs), n = sm.n;
+  const doneBy = {}; for (const c in Core.FLAG) doneBy[c] = S.recs.filter(r => r.flags.some(f => f.code === c) && rv(r).d).length;
+  const stat = [['項目', '性質', '筆數', '占總筆數比例', '已覆核筆數'], ['總筆數', '', n, '', ''], ['自動通過', '', sm.auto, n ? sm.auto / n : 0, ''], ['需人工覆核', '', sm.review, n ? sm.review / n : 0, ''], ['錯誤待處理', '', sm.err, n ? sm.err / n : 0, ''], ['', '', '', '', ''],
+    ...Object.entries(Core.FLAG).map(([c, f]) => [f.t, f.sev, sm.by[c], n ? sm.by[c] / n : 0, doneBy[c]])];
+  const ts = new Date(), stamp = `${ts.getFullYear()}${String(ts.getMonth() + 1).padStart(2, '0')}${String(ts.getDate()).padStart(2, '0')}_${String(ts.getHours()).padStart(2, '0')}${String(ts.getMinutes()).padStart(2, '0')}`;
+  const th = S.th;
+  const sheets = [{ name: '清理後資料', rows: main }, { name: '覆核清單', rows: rev }, { name: '檢核統計', rows: stat }, { name: '來源統計', rows: [['來源', '筆數', '自動通過', '需覆核', '錯誤'], ...srcStats()] },
+    { name: '分類規則', rows: [['類別', '關鍵字（|分隔）'], ...S.master.rules.map(r => [r.category, r.keywords.join('|')])] },
+    { name: '業者主檔', rows: [['統一編號', '標準名稱', '別名（|分隔）'], ...S.master.vendors.map(v => [v.id, v.name, v.aliases.join('|')])] },
+    { name: '單位換算', rows: [['原單位', '標準單位', '倍率'], ...[...S.master.units].map(([u, x]) => [u, x.std, x.factor])] },
+    { name: '門檻設定', rows: [['項目', '值'], ['業者模糊比對自動接受', th.A], ['業者模糊比對列入覆核', th.R], ['跨來源差異容許比例', th.X], ['修正Z分數門檻', th.Z], ['離群值同組最少筆數', th.N], ['年度變動門檻', th.Y], ['執行時間', ts.toLocaleString('zh-TW')]] }];
+  const blob = new Blob([Core.writeXlsx(sheets)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `資料清理檢核結果_${stamp}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  msg('#m6', '已產生下載檔。', 's');
+};
+
+// ---------- 示範資料（全部為虛構） ----------
+$('#demo').onclick = () => {
+  const A = [['統一編號', '業者名稱', '品項名稱', '申報年度', '數量', '單位'], ['11111111', '示範甲塑膠股份有限公司', '購物用塑膠袋', '113年', 1200, '公斤'], ['', '示範甲塑膠(股)公司', '購物用塑膠袋', '113年', '1,200', 'kg'], ['', '示範甲塑胶有限公司', '塑膠吸管', '112年', 300, '公斤'], ['', '示範甲塑膠', '塑膠吸管', '113年', 900, '公斤'], ['22222222', '示範乙餐具企業社', '免洗筷', '113/05', 5, '公噸'], ['', '示範丙商行', '包材', '113年', 'abc', '公斤'], ['1234', '', '購物用塑膠袋', '113年', -5, '箱'], ['', '示範丁公司', '吸管杯蓋組', '113年', 100, '公斤'],
+    ...[0, 1, 2, 3, 4, 5].map(i => ['', `示範業者${i}有限公司`, '購物用塑膠袋', '113年', 1000 + i * 20, '公斤']), ['', '示範業者X有限公司', '購物用塑膠袋', '113年', 99999, '公斤']];
+  const B = [['公司名稱', '產品', '年月', '重量(kg)', '單位'], ['示範甲塑膠股份有限公司', '購物用塑膠袋', '2024-12', 2000, 'kg'], ['示範乙餐具', '免洗筷', '2024-05', 5000, 'kg']];
+  addSource('示範來源A（申報）', A); addSource('示範來源B（回收）', B); renderSources();
+  if (!/^[^#\n]/m.test($('#mRules').value)) $('#mRules').value += '示範類別-塑膠袋,塑膠袋\n示範類別-吸管,吸管\n示範類別-杯蓋,杯蓋\n示範類別-餐具,免洗筷|免洗餐具\n';
+  if (!/^[^#\n]/m.test($('#mVendors').value)) $('#mVendors').value += '11111111,示範甲塑膠股份有限公司,示範甲塑膠\n22222222,示範乙餐具企業社,示範乙餐具\n';
+  msg('#m1', '已載入虛構示範資料，並在分類規則、業者主檔加入示範內容（正式使用前請刪除）。', 's');
+};
+
+const RULES6 = '# 六類一次用產品分類規則（版本：草案 v0.1，待計畫確認）\n# 類別依據：環境部 2025 年新版一次用產品減量里程碑，管制項目由4項擴大為6項\n# 關鍵字為工具初始設定（推測），須依計畫正式品項定義及實際資料校正\n# 刻意不設定的模糊字詞：塑膠袋、杯、杯蓋、包裝、盒、袋 → 會列入「未對應」由人工判定\n購物用塑膠袋,購物用塑膠袋|購物袋|塑膠提袋|背心袋|購物提袋\n免洗餐具,免洗餐具|免洗筷|衛生筷|免洗湯匙|免洗叉|免洗刀|塑膠湯匙|塑膠刀叉|餐盒|便當盒|紙餐盒|紙碗|塑膠碗|免洗碗|免洗盤|紙盤|塑膠盤|保麗龍碗|保麗龍盒\n一次用飲料杯,一次用飲料杯|飲料杯|手搖杯|咖啡杯|塑膠杯|紙杯|杯套\n一次用吸管,一次用吸管|吸管\n零售包裝,零售包裝|商品包裝|產品包裝|托盤|生鮮盒|包裝盒|禮盒|收縮膜\n網購包裝,網購包裝|網購|電商包裝|宅配箱|物流箱|出貨箱|氣泡袋|快遞袋|破壞袋\n';
+$('#load6').onclick = () => {
+  const cur = $('#mRules').value;
+  if (/^[^#\s]/m.test(cur) && !confirm('分類規則已有內容，要以六類模板覆蓋嗎？（取消＝不變更）')) return;
+  $('#mRules').value = RULES6; saveMaster(); alert('已載入六類分類模板（草案）。關鍵字請依計畫正式定義確認。');
+};
+$('#dlTpl').onclick = () => {
+  const head = ['資料來源', '統一編號', '業者名稱', '品項名稱', '原始分類', '期間', '數量', '單位', '備註'];
+  const ex = ['（範例）責任業者申報', '12345678', '○○股份有限公司', '購物用塑膠袋', '購物用塑膠袋', '114年', 1200, '公斤', '範例列，使用前請刪除'];
+  const dict = [['欄位', '必填', '格式說明', '工具檢核'],
+    ['資料來源', '建議', '如：責任業者申報、資源回收、問卷調查、次級資料', '作為來源區分；跨來源比對依此判斷'],
+    ['統一編號', '建議', '8 碼數字；無則留空', '格式非 8 碼列入覆核；優先用於業者勾稽'],
+    ['業者名稱', '是（無統編時）', '原始名稱照填，不需自行修正', '去除公司字尾、全半形後比對主檔'],
+    ['品項名稱', '是', '原始品項名稱照填', '依分類規則關鍵字歸類'],
+    ['原始分類', '否', '原資料已有的分類', '與規則分類不一致時列入覆核'],
+    ['期間', '是', '民國或西元年皆可：114年、2025、114/05、2025-05、114Q2', '無法辨識列為錯誤'],
+    ['數量', '是', '純數字；可含千分位逗號', '非數值、負值列為錯誤；零值列入覆核'],
+    ['單位', '是', '如：個、支、公斤、公噸', '依單位換算表轉為標準單位；未定義列入覆核'],
+    ['備註', '否', '其他說明', '不檢核']];
+  const cats = RULES6.split('\n').filter(l => l && !l.startsWith('#')).map(l => { const [c, k] = l.split(','); return [c, k.split('|').join('、')]; });
+  const blob = new Blob([Core.writeXlsx([{ name: '填報資料', rows: [head, ex] }, { name: '欄位說明', rows: dict }, { name: '六類分類與關鍵字', rows: [['類別', '關鍵字（草案，待確認）'], ...cats] }])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '一次用產品資料填報模板.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+loadMaster();
+})();
+</script>
+</body>
+</html>
